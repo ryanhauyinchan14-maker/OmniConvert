@@ -1,10 +1,23 @@
 (() => {
   "use strict";
 
+  const SHORT_CATEGORY_LABELS = {
+    pdf: "PDF",
+    image: "Images",
+    video: "Video",
+    audio: "Audio",
+    document: "Docs",
+    data: "Data",
+    archive: "Archives",
+    dev: "Utilities",
+  };
+
   const state = {
     catalog: { categories: [], tools: [], formats: {} },
     history: [],
-    activeNav: "all", // "all" | category id | "guide" | "history"
+    pinned: [],
+    theme: "dark",
+    activeNav: "all", // "all" | "pinned" | category id | "guide" | "history"
     searchQuery: "",
     activeTool: null,
     files: [],
@@ -16,20 +29,23 @@
   };
 
   const els = {
-    sidebarNav: document.getElementById("sidebarNav"),
+    brandBtn: document.getElementById("brandBtn"),
     searchInput: document.getElementById("searchInput"),
+    navGuideBtn: document.getElementById("navGuideBtn"),
+    navHistoryBtn: document.getElementById("navHistoryBtn"),
     themeToggle: document.getElementById("themeToggle"),
-    versionPill: document.getElementById("versionPill"),
 
     catalogView: document.getElementById("catalogView"),
-    catalogTitle: document.getElementById("catalogTitle"),
-    catalogTagline: document.getElementById("catalogTagline"),
-    toolCountBadge: document.getElementById("toolCountBadge"),
+    categoryTabs: document.getElementById("categoryTabs"),
+    pinnedSection: document.getElementById("pinnedSection"),
+    pinnedGrid: document.getElementById("pinnedGrid"),
+    allToolsHeading: document.getElementById("allToolsHeading"),
     toolGrid: document.getElementById("toolGrid"),
 
     toolView: document.getElementById("toolView"),
     backBtn: document.getElementById("backBtn"),
-    toolCategoryBadge: document.getElementById("toolCategoryBadge"),
+    toolPinBtn: document.getElementById("toolPinBtn"),
+    toolPinLabel: document.getElementById("toolPinLabel"),
     toolTitle: document.getElementById("toolTitle"),
     toolShortDesc: document.getElementById("toolShortDesc"),
     toolLongDesc: document.getElementById("toolLongDesc"),
@@ -72,10 +88,12 @@
     formatExplainTradeoffs: document.getElementById("formatExplainTradeoffs"),
 
     guideView: document.getElementById("guideView"),
+    guideBackBtn: document.getElementById("guideBackBtn"),
     guideFilterBar: document.getElementById("guideFilterBar"),
     guideGrid: document.getElementById("guideGrid"),
 
     historyView: document.getElementById("historyView"),
+    historyBackBtn: document.getElementById("historyBackBtn"),
     historyList: document.getElementById("historyList"),
     clearHistoryBtn: document.getElementById("clearHistoryBtn"),
 
@@ -93,10 +111,38 @@
     return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
   }
 
-  function categoryMap() {
-    const map = {};
-    for (const c of state.catalog.categories) map[c.id] = c;
-    return map;
+  function pinSvg(filled) {
+    return filled
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    els.themeToggle.textContent = state.theme === "dark" ? "☀" : "🌙";
+  }
+
+  function isPinned(toolId) {
+    return state.pinned.includes(toolId);
+  }
+
+  async function togglePin(toolId) {
+    const api = getApi();
+    if (!api) return;
+    state.pinned = await api.toggle_pin(toolId);
+    updateWorkspacePinButton();
+    if (!state.activeTool && state.activeNav !== "guide" && state.activeNav !== "history") {
+      renderCatalog();
+    }
+  }
+
+  function updateWorkspacePinButton() {
+    if (!state.activeTool) return;
+    const pinned = isPinned(state.activeTool.id);
+    els.toolPinBtn.classList.toggle("is-pinned", pinned);
+    els.toolPinBtn.querySelector(".pin-icon-slot").innerHTML = pinSvg(pinned);
+    els.toolPinLabel.textContent = pinned ? "Pinned" : "Pin";
   }
 
   function showFormatModal(ext) {
@@ -120,152 +166,144 @@
     els.toolView.classList.toggle("hidden", viewName !== "tool");
     els.guideView.classList.toggle("hidden", viewName !== "guide");
     els.historyView.classList.toggle("hidden", viewName !== "history");
+    els.navGuideBtn.classList.toggle("active", viewName === "guide");
+    els.navHistoryBtn.classList.toggle("active", viewName === "history");
   }
 
-  function renderSidebar() {
-    const tools = state.catalog.tools;
-    const counts = {};
-    for (const t of tools) counts[t.category] = (counts[t.category] || 0) + 1;
+  function renderCategoryTabs() {
+    els.categoryTabs.innerHTML = "";
+    const tabs = [
+      { id: "all", label: "All" },
+      { id: "pinned", label: "Pinned" },
+      ...state.catalog.categories.map((c) => ({
+        id: c.id,
+        label: SHORT_CATEGORY_LABELS[c.id] || c.name,
+      })),
+    ];
 
-    els.sidebarNav.innerHTML = "";
-
-    const addNav = (id, label, count, color) => {
+    for (const tab of tabs) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "nav-item" + (state.activeNav === id && !state.activeTool ? " active" : "");
-      const left = document.createElement("span");
-      left.className = "nav-left";
-      if (color) {
-        const dot = document.createElement("span");
-        dot.className = "nav-dot";
-        dot.style.background = color;
-        left.appendChild(dot);
-      }
-      const txt = document.createElement("span");
-      txt.textContent = label;
-      left.appendChild(txt);
-      btn.appendChild(left);
-
-      if (count !== null && count !== undefined) {
-        const badge = document.createElement("span");
-        badge.className = "nav-count";
-        badge.textContent = String(count);
-        btn.appendChild(badge);
-      }
+      btn.className = "cat-tab" + (state.activeNav === tab.id ? " active" : "");
+      btn.textContent = tab.label;
       btn.addEventListener("click", () => {
         state.activeTool = null;
-        state.activeNav = id;
-        renderSidebar();
-        if (id === "guide") {
-          switchMainView("guide");
-          renderGuide();
-        } else if (id === "history") {
-          switchMainView("history");
-          refreshHistory();
-        } else {
-          switchMainView("catalog");
-          renderCatalog();
-        }
+        state.activeNav = tab.id;
+        switchMainView("catalog");
+        renderCategoryTabs();
+        renderCatalog();
       });
-      els.sidebarNav.appendChild(btn);
-    };
-
-    addNav("all", "All Tools", tools.length, "#6366f1");
-    for (const c of state.catalog.categories) {
-      addNav(c.id, c.name, counts[c.id] || 0, c.accent);
+      els.categoryTabs.appendChild(btn);
     }
-
-    const div = document.createElement("div");
-    div.className = "nav-divider";
-    els.sidebarNav.appendChild(div);
-
-    addNav("guide", 'Format Guide ("What is this?")', Object.keys(state.catalog.formats).length, "#0ea5e9");
-    addNav("history", "Recent History", state.history.length || null, "#10b981");
   }
 
-  function filterTools() {
-    const q = state.searchQuery.trim().toLowerCase();
-    return state.catalog.tools.filter((t) => {
-      if (state.activeNav !== "all" && state.activeNav !== "guide" && state.activeNav !== "history") {
-        if (t.category !== state.activeNav) return false;
-      }
-      if (!q) return true;
-      const hay = [
-        t.name,
-        t.short_desc,
-        t.long_desc,
-        t.when_to_use,
-        ...(t.accepts || []),
-        ...((t.options || []).flatMap((o) => [o.label, o.help, ...(o.choices || []).map((c) => c.label + " " + c.value)])),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
+  function matchesSearch(tool, q) {
+    if (!q) return true;
+    const hay = [
+      tool.name,
+      tool.short_desc,
+      tool.long_desc,
+      tool.when_to_use,
+      ...(tool.accepts || []),
+      ...((tool.options || []).flatMap((o) => [o.label, o.help, ...(o.choices || []).map((c) => c.label + " " + c.value)])),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(q);
+  }
+
+  function createToolCard(tool) {
+    const pinned = isPinned(tool.id);
+    const card = document.createElement("div");
+    card.className = "tool-card";
+    card.setAttribute("role", "button");
+    card.tabIndex = 0;
+
+    const top = document.createElement("div");
+    top.className = "tool-card-top";
+
+    const title = document.createElement("div");
+    title.className = "tool-card-title";
+    title.textContent = tool.name;
+
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.className = "pin-btn" + (pinned ? " is-pinned" : "");
+    pinBtn.title = pinned ? "Unpin tool" : "Pin tool";
+    pinBtn.setAttribute("aria-label", pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`);
+    pinBtn.innerHTML = pinSvg(pinned);
+    pinBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      togglePin(tool.id);
     });
+
+    top.append(title, pinBtn);
+
+    const desc = document.createElement("div");
+    desc.className = "tool-card-desc";
+    desc.textContent = tool.short_desc;
+
+    card.append(top, desc);
+    card.addEventListener("click", () => openTool(tool.id));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openTool(tool.id);
+      }
+    });
+    return card;
   }
 
   function renderCatalog() {
-    const cats = categoryMap();
-    if (state.activeNav === "all") {
-      els.catalogTitle.textContent = "All Converter Tools";
-      els.catalogTagline.textContent = "Every conversion runs privately on your computer — zero ads, zero uploads, zero file size caps.";
-    } else if (cats[state.activeNav]) {
-      els.catalogTitle.textContent = cats[state.activeNav].name;
-      els.catalogTagline.textContent = cats[state.activeNav].tagline;
-    }
+    const q = state.searchQuery.trim().toLowerCase();
+    const toolsById = {};
+    for (const t of state.catalog.tools) toolsById[t.id] = t;
 
-    const list = filterTools();
-    els.toolCountBadge.textContent = `${list.length} tool${list.length === 1 ? "" : "s"}`;
+    els.pinnedGrid.innerHTML = "";
     els.toolGrid.innerHTML = "";
 
-    if (!list.length) {
-      els.toolGrid.innerHTML = '<div class="card">No tools matched your search. Try words like <strong>pdf</strong>, <strong>heic</strong>, <strong>shrink</strong>, or <strong>mp3</strong>.</div>';
+    // "Pinned" tab view
+    if (state.activeNav === "pinned") {
+      els.pinnedSection.classList.add("hidden");
+      els.allToolsHeading.classList.add("hidden");
+      const pinnedTools = state.pinned.map((id) => toolsById[id]).filter((t) => t && matchesSearch(t, q));
+      if (!pinnedTools.length) {
+        els.toolGrid.innerHTML = '<div class="card subtitle">No pinned tools yet — click the pin icon on any tool to keep your favorites here.</div>';
+        return;
+      }
+      for (const tool of pinnedTools) els.toolGrid.appendChild(createToolCard(tool));
       return;
     }
 
-    for (const tool of list) {
-      const cat = cats[tool.category] || { name: tool.category, accent: "#6366f1" };
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "tool-card";
+    // "All" tab without active search: show Pinned section above remaining tools
+    const showPinnedSplit = state.activeNav === "all" && !q && state.pinned.length > 0;
+    if (showPinnedSplit) {
+      const pinnedSet = new Set(state.pinned);
+      const pinnedTools = state.pinned.map((id) => toolsById[id]).filter(Boolean);
+      const restTools = state.catalog.tools.filter((t) => !pinnedSet.has(t.id));
 
-      const top = document.createElement("div");
-      top.className = "tool-card-top";
-      const catTag = document.createElement("span");
-      catTag.className = "tool-card-cat";
-      catTag.style.color = cat.accent;
-      catTag.textContent = cat.name;
-      top.appendChild(catTag);
+      els.pinnedSection.classList.remove("hidden");
+      for (const tool of pinnedTools) els.pinnedGrid.appendChild(createToolCard(tool));
 
-      const title = document.createElement("div");
-      title.className = "tool-card-title";
-      title.textContent = tool.name;
-
-      const desc = document.createElement("div");
-      desc.className = "tool-card-desc";
-      desc.textContent = tool.short_desc;
-
-      const chips = document.createElement("div");
-      chips.className = "ext-chips";
-      const accepts = tool.accepts || [];
-      const shown = accepts.slice(0, 6);
-      for (const ext of shown) {
-        const sp = document.createElement("span");
-        sp.className = "ext-chip";
-        sp.textContent = ext === "*" ? "ANY FILE" : ext;
-        chips.appendChild(sp);
-      }
-      if (accepts.length > 6) {
-        const more = document.createElement("span");
-        more.className = "ext-chip";
-        more.textContent = `+${accepts.length - 6}`;
-        chips.appendChild(more);
-      }
-
-      card.append(top, title, desc, chips);
-      card.addEventListener("click", () => openTool(tool.id));
-      els.toolGrid.appendChild(card);
+      els.allToolsHeading.classList.remove("hidden");
+      for (const tool of restTools) els.toolGrid.appendChild(createToolCard(tool));
+      return;
     }
+
+    els.pinnedSection.classList.add("hidden");
+    els.allToolsHeading.classList.add("hidden");
+
+    const filtered = state.catalog.tools.filter((t) => {
+      if (state.activeNav !== "all" && t.category !== state.activeNav) return false;
+      return matchesSearch(t, q);
+    });
+
+    if (!filtered.length) {
+      els.toolGrid.innerHTML = '<div class="card subtitle">No matching tools. Try searching "pdf", "heic", "shrink", or "mp3".</div>';
+      return;
+    }
+
+    for (const tool of filtered) els.toolGrid.appendChild(createToolCard(tool));
   }
 
   function openTool(toolId) {
@@ -278,18 +316,17 @@
       state.optionValues[opt.key] = opt.default;
     }
 
-    const cat = categoryMap()[tool.category];
-    els.toolCategoryBadge.textContent = cat ? cat.name : tool.category;
     els.toolTitle.textContent = tool.name;
     els.toolShortDesc.textContent = tool.short_desc;
     els.toolLongDesc.textContent = tool.long_desc;
     els.toolWhenToUse.textContent = tool.when_to_use;
+    updateWorkspacePinButton();
 
     els.toolAcceptsRow.innerHTML = "";
     const accepts = tool.accepts || [];
     if (accepts.length) {
       const lbl = document.createElement("span");
-      lbl.textContent = "Accepted inputs (click any format to learn what it is): ";
+      lbl.textContent = "Accepted inputs: ";
       els.toolAcceptsRow.appendChild(lbl);
       for (const ext of accepts) {
         if (ext === "*") {
@@ -318,8 +355,8 @@
     els.dropZoneBlock.classList.toggle("hidden", !needsFiles);
     els.browseFolderBtn.classList.toggle("hidden", !tool.allows_folders);
     els.dropSubText.textContent = tool.multi_file
-      ? "Drag one or more files from Windows Explorer — no size cap."
-      : "Drag a file from Windows Explorer — no size cap.";
+      ? "Drag one or more files from Windows Explorer — no size limit."
+      : "Drag a file from Windows Explorer — no size limit.";
 
     els.textInputBlock.classList.toggle("hidden", !tool.text_input_mode);
     els.textInputBox.value = "";
@@ -333,7 +370,6 @@
     renderFileQueue();
     renderOptions();
     updateFormatExplanation();
-    renderSidebar();
     switchMainView("tool");
   }
 
@@ -410,7 +446,7 @@
     const opts = tool ? tool.options || [] : [];
     els.optionsContainer.innerHTML = "";
     if (!opts.length) {
-      els.optionsContainer.innerHTML = '<div class="option-help">No extra settings needed — just add your files and click Convert Now!</div>';
+      els.optionsContainer.innerHTML = '<div class="option-help">No extra settings needed — add your files and click Convert Now.</div>';
       return;
     }
 
@@ -575,7 +611,7 @@
         els.cancelBtn.classList.add("hidden");
         renderJobResults(job);
         refreshHistory();
-      } catch (err) {
+      } catch {
         els.runBtn.disabled = false;
         els.cancelBtn.classList.add("hidden");
       }
@@ -594,7 +630,7 @@
       els.resultsError.classList.add("hidden");
       if (job.input_total_bytes > 0 && job.output_total_bytes > 0) {
         const saved = job.saved_pct;
-        const pctLabel = saved > 0 ? ` (${saved}% smaller!)` : "";
+        const pctLabel = saved > 0 ? ` (${saved}% smaller)` : "";
         els.resultsStats.textContent = `${job.input_total_human} → ${job.output_total_human}${pctLabel}`;
       } else if (job.outputs.length) {
         els.resultsStats.textContent = `${job.outputs.length} file(s) ready`;
@@ -650,7 +686,7 @@
     for (const cat of cats) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "filter-pill" + (state.guideCategory === cat ? " active" : "");
+      btn.className = "cat-tab" + (state.guideCategory === cat ? " active" : "");
       btn.textContent = cat;
       btn.addEventListener("click", () => {
         state.guideCategory = cat;
@@ -667,16 +703,34 @@
 
       const card = document.createElement("div");
       card.className = "guide-card";
-      card.innerHTML = `
-        <div class="guide-card-head">
-          <span class="guide-ext">.${ext}</span>
-          <span class="pill">${info.category}</span>
-        </div>
-        <h4>${info.name}</h4>
-        <p>${info.summary}</p>
-        <p><strong>Best for:</strong> ${info.best_for}</p>
-        <p><strong>Tradeoffs:</strong> ${info.tradeoffs}</p>
-      `;
+
+      const head = document.createElement("div");
+      head.className = "guide-card-head";
+      const extEl = document.createElement("span");
+      extEl.className = "guide-ext";
+      extEl.textContent = `.${ext}`;
+      const catEl = document.createElement("span");
+      catEl.className = "pill";
+      catEl.textContent = info.category;
+      head.append(extEl, catEl);
+
+      const title = document.createElement("h4");
+      title.textContent = info.name;
+
+      const summary = document.createElement("p");
+      summary.textContent = info.summary;
+
+      const best = document.createElement("p");
+      const bestLabel = document.createElement("strong");
+      bestLabel.textContent = "Best for: ";
+      best.append(bestLabel, document.createTextNode(info.best_for));
+
+      const trade = document.createElement("p");
+      const tradeLabel = document.createElement("strong");
+      tradeLabel.textContent = "Tradeoffs: ";
+      trade.append(tradeLabel, document.createTextNode(info.tradeoffs));
+
+      card.append(head, title, summary, best, trade);
       els.guideGrid.appendChild(card);
     }
   }
@@ -694,7 +748,7 @@
     const api = getApi();
     els.historyList.innerHTML = "";
     if (!state.history.length) {
-      els.historyList.innerHTML = '<div class="card">No conversions yet. Pick any tool to get started!</div>';
+      els.historyList.innerHTML = '<div class="card subtitle">No conversions yet.</div>';
       return;
     }
     for (const h of state.history) {
@@ -726,6 +780,7 @@
         qMeta.textContent = o.size_human;
         qInfo.append(qName, qMeta);
         row.appendChild(qInfo);
+
         const btns = document.createElement("div");
         btns.className = "result-actions";
         const b1 = document.createElement("button");
@@ -741,30 +796,65 @@
     }
   }
 
+  function goHome() {
+    state.activeTool = null;
+    if (state.activeNav === "guide" || state.activeNav === "history") {
+      state.activeNav = "all";
+    }
+    switchMainView("catalog");
+    renderCategoryTabs();
+    renderCatalog();
+  }
+
   // Event bindings
+  els.brandBtn.addEventListener("click", () => {
+    state.activeTool = null;
+    state.activeNav = "all";
+    state.searchQuery = "";
+    els.searchInput.value = "";
+    switchMainView("catalog");
+    renderCategoryTabs();
+    renderCatalog();
+  });
+
+  els.navGuideBtn.addEventListener("click", () => {
+    state.activeTool = null;
+    state.activeNav = "guide";
+    switchMainView("guide");
+    renderGuide();
+  });
+
+  els.navHistoryBtn.addEventListener("click", () => {
+    state.activeTool = null;
+    state.activeNav = "history";
+    switchMainView("history");
+    refreshHistory();
+  });
+
   els.searchInput.addEventListener("input", () => {
     state.searchQuery = els.searchInput.value;
     if (state.activeTool) {
       state.activeTool = null;
       switchMainView("catalog");
-      renderSidebar();
+      renderCategoryTabs();
     }
     if (state.activeNav === "guide") renderGuide();
     else renderCatalog();
   });
 
-  els.themeToggle.addEventListener("click", () => {
-    const html = document.documentElement;
-    const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    html.setAttribute("data-theme", next);
-    els.themeToggle.textContent = next === "dark" ? "☀ Light Mode" : "🌙 Dark Mode";
+  els.themeToggle.addEventListener("click", async () => {
+    const next = state.theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    const api = getApi();
+    if (api && api.set_theme) await api.set_theme(next);
   });
 
-  els.backBtn.addEventListener("click", () => {
-    state.activeTool = null;
-    switchMainView("catalog");
-    renderSidebar();
-    renderCatalog();
+  els.backBtn.addEventListener("click", goHome);
+  els.guideBackBtn.addEventListener("click", goHome);
+  els.historyBackBtn.addEventListener("click", goHome);
+
+  els.toolPinBtn.addEventListener("click", () => {
+    if (state.activeTool) togglePin(state.activeTool.id);
   });
 
   els.browseFilesBtn.addEventListener("click", async () => {
@@ -799,7 +889,7 @@
 
   els.resetOutDirBtn.addEventListener("click", () => {
     state.outputDir = null;
-    els.outputDirLabel.textContent = "Same folder as source file (auto-renamed safely)";
+    els.outputDirLabel.textContent = "Same folder as source file";
     els.resetOutDirBtn.classList.add("hidden");
   });
 
@@ -846,8 +936,9 @@
     const boot = await api.get_bootstrap();
     state.catalog = { categories: boot.categories, tools: boot.tools, formats: boot.formats };
     state.history = boot.history || [];
-    if (boot.app && boot.app.version) els.versionPill.textContent = `v${boot.app.version}`;
-    renderSidebar();
+    state.pinned = boot.pinned || [];
+    applyTheme(boot.theme || "dark");
+    renderCategoryTabs();
     renderCatalog();
   }
 

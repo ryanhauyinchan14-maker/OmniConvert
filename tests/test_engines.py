@@ -324,3 +324,37 @@ def test_dev_fonts_qr_base64_hash_encoding(tmp_path: Path):
     # Text encoding & CRLF
     enc_job = _run_tool("text_encoding", [src_txt], out_dir, {"encoding": "utf-16", "line_endings": "crlf"})
     assert Path(enc_job.outputs[0]["path"]).exists()
+
+
+def test_prefs_pin_and_theme_and_bootstrap(tmp_path: Path):
+    from omniconvert import prefs
+    from omniconvert.api import DesktopAPI
+
+    prefs_path = tmp_path / "prefs.json"
+    assert prefs.get_pinned_tools(prefs_path) == []
+
+    # Pin preserves order
+    p1 = prefs.toggle_pin("pdf_merge", prefs_path)
+    assert p1 == ["pdf_merge"]
+    p2 = prefs.toggle_pin("image_convert", prefs_path)
+    assert p2 == ["pdf_merge", "image_convert"]
+    assert prefs.get_pinned_tools(prefs_path) == ["pdf_merge", "image_convert"]
+
+    # Unpin removes cleanly while preserving remaining order
+    p3 = prefs.toggle_pin("pdf_merge", prefs_path)
+    assert p3 == ["image_convert"]
+
+    # Invalid tool ID rejected
+    with pytest.raises(ValueError):
+        prefs.toggle_pin("nonexistent_tool", prefs_path)
+
+    # Theme persistence
+    assert prefs.set_theme("light", prefs_path) == "light"
+    assert prefs.load_prefs(prefs_path)["theme"] == "light"
+
+    # Bootstrap payload shape
+    boot = DesktopAPI().get_bootstrap()
+    assert isinstance(boot["pinned"], list)
+    assert boot["theme"] in ("dark", "light")
+    assert len(boot["tools"]) == 38
+    assert len(boot["formats"]) >= 50

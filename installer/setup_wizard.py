@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import winreg
 import zipfile
 from pathlib import Path
@@ -196,7 +197,13 @@ class SetupApp(tk.Tk):
             payload = find_payload()
             install_dir = Path(self.install_dir_var.get()).resolve()
             if install_dir.exists():
-                self.after(0, lambda: self.status_var.set("Cleaning previous version..."))
+                self.after(0, lambda: self.status_var.set("Closing running app & cleaning previous version..."))
+                subprocess.run(
+                    ["taskkill", "/IM", "OmniConvert.exe", "/F"],
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    capture_output=True,
+                )
+                time.sleep(0.4)
                 shutil.rmtree(install_dir, ignore_errors=True)
             install_dir.mkdir(parents=True, exist_ok=True)
 

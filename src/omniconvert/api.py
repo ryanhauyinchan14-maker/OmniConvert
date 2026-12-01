@@ -12,6 +12,7 @@ from . import APP_NAME, APP_TAGLINE, APP_VERSION
 from .catalog import get_catalog_payload, get_tool
 from .engines import dispatch_job
 from .jobs import JobManager
+from .prefs import get_pinned_tools, load_prefs, set_theme as save_theme, toggle_pin as toggle_tool_pin
 from .utils import inspect_file
 
 
@@ -25,13 +26,25 @@ class DesktopAPI:
 
     def get_bootstrap(self) -> dict[str, Any]:
         payload = get_catalog_payload()
+        prefs = load_prefs()
         payload["app"] = {
             "name": APP_NAME,
             "version": APP_VERSION,
             "tagline": APP_TAGLINE,
         }
         payload["history"] = self._jobs.get_history()
+        payload["pinned"] = prefs["pinned"]
+        payload["theme"] = prefs["theme"]
         return payload
+
+    def get_pins(self) -> list[str]:
+        return get_pinned_tools()
+
+    def toggle_pin(self, tool_id: str) -> list[str]:
+        return toggle_tool_pin(tool_id)
+
+    def set_theme(self, theme: str) -> str:
+        return save_theme(theme)
 
     def inspect_paths(self, paths: list[str]) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []

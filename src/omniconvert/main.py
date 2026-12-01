@@ -87,7 +87,7 @@ def launch_desktop() -> None:
         width=1280,
         height=840,
         min_size=(960, 640),
-        background_color="#0b1020",
+        background_color="#0e0f12",
     )
     api.attach_window(window)
 

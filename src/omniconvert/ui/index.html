@@ -8,48 +8,49 @@
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-logo" aria-hidden="true">⇄</div>
-        <div class="brand-meta">
-          <div class="brand-name">OmniConvert</div>
-          <div class="brand-sub">100% Local · No Size Limit</div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button id="brandBtn" class="brand-btn" type="button" title="Go to all tools">
+          <span class="brand-mark" aria-hidden="true">⇄</span>
+          <span class="brand-name">OmniConvert</span>
+        </button>
+
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="Search tools or formats..." autocomplete="off" />
         </div>
-      </div>
 
-      <div class="search-wrap">
-        <input id="searchInput" type="search" placeholder="Search tools or formats (e.g. heic, pdf, shrink)..." autocomplete="off" />
+        <nav class="top-actions" aria-label="Secondary views">
+          <button id="navGuideBtn" class="top-link" type="button">Formats</button>
+          <button id="navHistoryBtn" class="top-link" type="button">History</button>
+          <button id="themeToggle" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle light or dark theme">☀</button>
+        </nav>
       </div>
-
-      <nav id="sidebarNav" class="nav-list" aria-label="Categories"></nav>
-
-      <div class="sidebar-footer">
-        <button id="themeToggle" class="ghost-btn" type="button">☀ Light Mode</button>
-        <div class="version-pill" id="versionPill">v1.0.0</div>
-      </div>
-    </aside>
+    </header>
 
     <main class="main-area">
-      <!-- Catalog / Category Grid View -->
+      <!-- Catalog View -->
       <section id="catalogView" class="view">
-        <header class="view-header">
-          <div>
-            <h1 id="catalogTitle">All Converter Tools</h1>
-            <p id="catalogTagline" class="subtitle">Every conversion runs privately on your computer — zero ads, zero uploads, zero file size caps.</p>
-          </div>
-          <div class="header-badges">
-            <span class="pill pill-accent" id="toolCountBadge">38 tools</span>
-            <span class="pill">Offline Ready</span>
-          </div>
-        </header>
-        <div id="toolGrid" class="tool-grid"></div>
+        <div id="categoryTabs" class="category-tabs" role="tablist" aria-label="Tool categories"></div>
+
+        <div id="pinnedSection" class="catalog-section hidden">
+          <h2 class="section-label">Pinned</h2>
+          <div id="pinnedGrid" class="tool-grid"></div>
+        </div>
+
+        <div id="allToolsSection" class="catalog-section">
+          <h2 id="allToolsHeading" class="section-label hidden">All Tools</h2>
+          <div id="toolGrid" class="tool-grid"></div>
+        </div>
       </section>
 
       <!-- Active Tool Workspace -->
       <section id="toolView" class="view hidden">
         <div class="tool-topbar">
-          <button id="backBtn" class="ghost-btn" type="button">← Back to Tools</button>
-          <span id="toolCategoryBadge" class="pill"></span>
+          <button id="backBtn" class="ghost-btn" type="button">← Back</button>
+          <button id="toolPinBtn" class="pin-pill-btn" type="button">
+            <span class="pin-icon-slot" aria-hidden="true"></span>
+            <span id="toolPinLabel">Pin</span>
+          </button>
         </div>
 
         <header class="tool-header">
@@ -57,8 +58,8 @@
           <p id="toolShortDesc" class="subtitle"></p>
         </header>
 
-        <details class="info-card" open>
-          <summary>What does this do &amp; when should I use it?</summary>
+        <details class="info-card">
+          <summary>About this tool &amp; accepted formats</summary>
           <div class="info-body">
             <p id="toolLongDesc"></p>
             <p class="when-line"><strong>Great for:</strong> <span id="toolWhenToUse"></span></p>
@@ -71,13 +72,12 @@
             <!-- File Drop Zone -->
             <div id="dropZoneBlock" class="card">
               <div id="dropZone" class="drop-zone">
-                <div class="drop-icon">📂</div>
-                <div class="drop-title">Drag &amp; drop files here</div>
-                <div class="drop-sub" id="dropSubText">Or choose files straight from your computer — no size limit.</div>
+                <div class="drop-title">Drop files here</div>
+                <div class="drop-sub" id="dropSubText">Or choose files from your computer — no size limit.</div>
                 <div class="drop-actions">
                   <button id="browseFilesBtn" class="btn btn-primary" type="button">Add Files</button>
                   <button id="browseFolderBtn" class="btn btn-secondary hidden" type="button">Add Folder</button>
-                  <button id="clearFilesBtn" class="btn btn-ghost hidden" type="button">Clear List</button>
+                  <button id="clearFilesBtn" class="btn btn-ghost hidden" type="button">Clear</button>
                 </div>
               </div>
               <div id="fileQueue" class="file-queue"></div>
@@ -94,7 +94,7 @@
               <div class="output-row">
                 <div>
                   <div class="field-label">Save Output To</div>
-                  <div id="outputDirLabel" class="output-dir-text">Same folder as source file (auto-renamed safely)</div>
+                  <div id="outputDirLabel" class="output-dir-text">Same folder as source file</div>
                 </div>
                 <div class="output-btns">
                   <button id="chooseOutDirBtn" class="btn btn-secondary" type="button">Choose Folder…</button>
@@ -146,24 +146,30 @@
         </div>
       </section>
 
-      <!-- Format Guide ("What is this?") View -->
+      <!-- Format Guide View -->
       <section id="guideView" class="view hidden">
+        <div class="tool-topbar">
+          <button id="guideBackBtn" class="ghost-btn" type="button">← Back to Tools</button>
+        </div>
         <header class="view-header">
           <div>
-            <h1>Format Guide — "What is this?"</h1>
-            <p class="subtitle">Plain-English cheat sheet for every document, image, video, audio, data, archive, and font format.</p>
+            <h1>Format Guide</h1>
+            <p class="subtitle">Plain-English reference for every supported format.</p>
           </div>
         </header>
-        <div id="guideFilterBar" class="filter-pills"></div>
+        <div id="guideFilterBar" class="category-tabs"></div>
         <div id="guideGrid" class="guide-grid"></div>
       </section>
 
       <!-- History View -->
       <section id="historyView" class="view hidden">
+        <div class="tool-topbar">
+          <button id="historyBackBtn" class="ghost-btn" type="button">← Back to Tools</button>
+        </div>
         <header class="view-header">
           <div>
-            <h1>Recent Conversions</h1>
-            <p class="subtitle">Stored locally on your PC only. Nothing ever leaves your machine.</p>
+            <h1>History</h1>
+            <p class="subtitle">Recent local conversions stored only on this PC.</p>
           </div>
           <button id="clearHistoryBtn" class="btn btn-secondary" type="button">Clear History</button>
         </header>

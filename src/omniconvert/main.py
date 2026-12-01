@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import APP_NAME, APP_VERSION
+from . import APP_BUILD_ID, APP_NAME, APP_VERSION
 from .catalog import FORMAT_GUIDE, TOOLS
 from .engines import ENGINE_REGISTRY
 from .utils import get_ffmpeg_exe, get_resource_path, windows_subprocess_kwargs
@@ -42,6 +42,7 @@ def run_self_check() -> int:
     report = {
         "app": APP_NAME,
         "version": APP_VERSION,
+        "build_id": APP_BUILD_ID,
         "tools_count": len(TOOLS),
         "formats_count": len(FORMAT_GUIDE),
         "ui_index": str(ui_index),

@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
 import webview
 
-from . import APP_NAME, APP_TAGLINE, APP_VERSION
+from . import APP_BUILD_ID, APP_NAME, APP_TAGLINE, APP_VERSION
 from .catalog import get_catalog_payload, get_tool
 from .engines import dispatch_job
 from .jobs import JobManager
 from .prefs import get_pinned_tools, load_prefs, set_theme as save_theme, toggle_pin as toggle_tool_pin
+from .updater import check_for_update, prepare_and_launch_update
 from .utils import inspect_file
 
 
@@ -30,6 +32,7 @@ class DesktopAPI:
         payload["app"] = {
             "name": APP_NAME,
             "version": APP_VERSION,
+            "build_id": APP_BUILD_ID,
             "tagline": APP_TAGLINE,
         }
         payload["history"] = self._jobs.get_history()
@@ -45,6 +48,34 @@ class DesktopAPI:
 
     def set_theme(self, theme: str) -> str:
         return save_theme(theme)
+
+    def check_update(self, force: bool = False) -> dict[str, Any]:
+        return check_for_update(force_github=bool(force))
+
+    def apply_update(self) -> dict[str, Any]:
+        if self._jobs.has_running_jobs():
+            return {
+                "ok": False,
+                "error": "A conversion is currently running. Wait for it to finish or cancel it first.",
+            }
+        info = check_for_update(force_github=False)
+        if not info.get("available"):
+            return {"ok": False, "error": "No update is currently available."}
+        try:
+            prepare_and_launch_update(info)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+        def _shutdown() -> None:
+            try:
+                if self._window:
+                    self._window.destroy()
+            except Exception:
+                pass
+            os._exit(0)
+
+        threading.Timer(0.25, _shutdown).start()
+        return {"ok": True}
 
     def inspect_paths(self, paths: list[str]) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []

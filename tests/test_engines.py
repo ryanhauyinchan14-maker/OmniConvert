@@ -356,5 +356,90 @@ def test_prefs_pin_and_theme_and_bootstrap(tmp_path: Path):
     boot = DesktopAPI().get_bootstrap()
     assert isinstance(boot["pinned"], list)
     assert boot["theme"] in ("dark", "light")
+    assert "build_id" in boot["app"]
     assert len(boot["tools"]) == 38
     assert len(boot["formats"]) >= 50
+
+
+def test_updater_and_job_running_guard(tmp_path: Path):
+    import threading
+    from omniconvert.jobs import JobManager
+    from omniconvert.updater import build_local_swap_script, check_for_update, is_newer_version
+
+    assert is_newer_version("1.1.0", "1.0.0") is True
+    assert is_newer_version("v1.2.0", "1.1.0") is True
+    assert is_newer_version("1.1.0", "1.1.0") is False
+    assert is_newer_version("1.0.9", "1.1.0") is False
+
+    installed_dir = tmp_path / "installed"
+    installed_dir.mkdir()
+    (installed_dir / "OmniConvert.exe").write_bytes(b"old")
+
+    src_dir = tmp_path / "new_dist"
+    src_dir.mkdir()
+    (src_dir / "OmniConvert.exe").write_bytes(b"new")
+
+    manifest = tmp_path / "update.json"
+    (installed_dir / "update_config.json").write_text(
+        json.dumps({"local_manifest": str(manifest), "github_repo": ""}),
+        encoding="utf-8",
+    )
+    override_file = tmp_path / "no_override.json"
+
+    # Newer build detected
+    manifest.write_text(
+        json.dumps({
+            "version": "1.1.0",
+            "build_id": "20261201-180000",
+            "notes": "Pinning + 1-click update",
+            "app_dir": str(src_dir),
+        }),
+        encoding="utf-8",
+    )
+    res = check_for_update("1.0.0", "20261201-170000", app_dir=installed_dir, override_path=override_file)
+    assert res["available"] is True
+    assert res["channel"] == "local"
+    assert res["version"] == "1.1.0"
+    assert res["notes"] == "Pinning + 1-click update"
+
+    # Same build_id -> not available
+    res_same = check_for_update("1.1.0", "20261201-180000", app_dir=installed_dir, override_path=override_file)
+    assert res_same["available"] is False
+
+    # Self-update guard when source_app_dir == current_app_dir
+    manifest.write_text(
+        json.dumps({
+            "version": "1.2.0",
+            "build_id": "20261201-190000",
+            "notes": "Self",
+            "app_dir": str(installed_dir),
+        }),
+        encoding="utf-8",
+    )
+    res_self = check_for_update("1.1.0", "20261201-180000", app_dir=installed_dir, override_path=override_file)
+    assert res_self["available"] is False
+
+    # Swap script safety checks
+    script = build_local_swap_script(src_dir, installed_dir, 12345, "1.1.0", tmp_path / "update.log")
+    assert "robocopy" in script
+    assert "/MIR" in script
+    assert "/XF uninstall.ps1 Uninstall.cmd unins000.exe unins000.dat" in script
+    assert "Wait-Process -Id 12345" in script
+    assert "OmniConvert.exe" in script
+
+    # Running job guard
+    gate = threading.Event()
+    started = threading.Event()
+
+    def _slow_runner(job):
+        started.set()
+        gate.wait(timeout=3)
+
+    jm = JobManager(_slow_runner)
+    assert jm.has_running_jobs() is False
+    sample = tmp_path / "a.txt"
+    sample.write_text("hi", encoding="utf-8")
+    jm.start_job("file_hash", [str(sample)])
+    started.wait(timeout=2)
+    assert jm.has_running_jobs() is True
+    gate.set()

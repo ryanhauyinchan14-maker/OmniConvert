@@ -202,6 +202,10 @@ class JobManager:
             job = self._jobs.get(job_id)
         return job.to_dict() if job else None
 
+    def has_running_jobs(self) -> bool:
+        with self._lock:
+            return any(j.status in ("queued", "running") for j in self._jobs.values())
+
     def cancel_job(self, job_id: str) -> bool:
         with self._lock:
             job = self._jobs.get(job_id)

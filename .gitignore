@@ -7,3 +7,4 @@ dist/
 build/*.zip
 build/pyinstaller_*/
 build/_app_entry.py
+src/omniconvert/_build_info.py

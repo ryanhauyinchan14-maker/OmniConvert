@@ -15,7 +15,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "OmniConvert"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP_PUBLISHER = "Ryan Chan"
 UNINSTALL_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OmniConvert"
 
@@ -192,57 +192,78 @@ class SetupApp(tk.Tk):
         self.dir_entry.config(state="disabled")
         threading.Thread(target=self._run_install, daemon=True).start()
 
+def _perform_install(
+    install_dir: Path,
+    create_desktop: bool = True,
+    create_startmenu: bool = True,
+    progress_cb=None,
+) -> Path:
+    payload = find_payload()
+    if install_dir.exists():
+        if progress_cb:
+            progress_cb(2, "Closing running app & cleaning previous version...")
+        subprocess.run(
+            ["taskkill", "/IM", "OmniConvert.exe", "/F"],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True,
+        )
+        time.sleep(0.4)
+        shutil.rmtree(install_dir, ignore_errors=True)
+    install_dir.mkdir(parents=True, exist_ok=True)
+
+    total_bytes = 0
+    with zipfile.ZipFile(payload, "r") as zf:
+        infos = zf.infolist()
+        total = max(1, len(infos))
+        for idx, info in enumerate(infos, start=1):
+            target = (install_dir / info.filename).resolve()
+            if target != install_dir and install_dir not in target.parents:
+                raise ValueError(f"Unsafe path in payload: {info.filename}")
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info, "r") as src_f, open(target, "wb") as dst_f:
+                    shutil.copyfileobj(src_f, dst_f)
+                total_bytes += info.file_size
+            if progress_cb and (idx % 15 == 0 or idx == total):
+                pct = (idx / total) * 90.0
+                progress_cb(pct, f"Extracting files ({idx}/{total})...")
+
+    exe_path = install_dir / "OmniConvert.exe"
+    if not exe_path.exists():
+        raise FileNotFoundError(f"Expected executable missing: {exe_path}")
+
+    if progress_cb:
+        progress_cb(94, "Creating shortcuts & registering app...")
+    uninstall_cmd = _write_uninstaller(install_dir)
+    _register_uninstall_entry(install_dir, exe_path, uninstall_cmd, max(1, total_bytes // 1024))
+
+    if create_desktop:
+        desktop = Path(os.environ.get("USERPROFILE") or Path.home()) / "Desktop"
+        _create_shortcut(desktop / f"{APP_NAME}.lnk", exe_path, install_dir, exe_path)
+
+    if create_startmenu:
+        start_menu = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
+        _create_shortcut(start_menu / f"{APP_NAME}.lnk", exe_path, install_dir, exe_path)
+        _create_shortcut(start_menu / f"Uninstall {APP_NAME}.lnk", uninstall_cmd, install_dir, exe_path)
+
+    return exe_path
+
+
     def _run_install(self) -> None:
         try:
-            payload = find_payload()
             install_dir = Path(self.install_dir_var.get()).resolve()
-            if install_dir.exists():
-                self.after(0, lambda: self.status_var.set("Closing running app & cleaning previous version..."))
-                subprocess.run(
-                    ["taskkill", "/IM", "OmniConvert.exe", "/F"],
-                    creationflags=subprocess.CREATE_NO_WINDOW,
-                    capture_output=True,
-                )
-                time.sleep(0.4)
-                shutil.rmtree(install_dir, ignore_errors=True)
-            install_dir.mkdir(parents=True, exist_ok=True)
 
-            total_bytes = 0
-            with zipfile.ZipFile(payload, "r") as zf:
-                infos = zf.infolist()
-                total = max(1, len(infos))
-                for idx, info in enumerate(infos, start=1):
-                    target = (install_dir / info.filename).resolve()
-                    if target != install_dir and install_dir not in target.parents:
-                        raise ValueError(f"Unsafe path in payload: {info.filename}")
-                    if info.is_dir():
-                        target.mkdir(parents=True, exist_ok=True)
-                    else:
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        with zf.open(info, "r") as src_f, open(target, "wb") as dst_f:
-                            shutil.copyfileobj(src_f, dst_f)
-                        total_bytes += info.file_size
-                    if idx % 15 == 0 or idx == total:
-                        pct = (idx / total) * 90.0
-                        self.after(0, lambda p=pct, c=idx, t=total: (self.progress.configure(value=p), self.status_var.set(f"Extracting files ({c}/{t})...")))
+            def _ui_progress(pct: float, msg: str) -> None:
+                self.after(0, lambda p=pct, m=msg: (self.progress.configure(value=p), self.status_var.set(m)))
 
-            exe_path = install_dir / "OmniConvert.exe"
-            if not exe_path.exists():
-                raise FileNotFoundError(f"Expected executable missing: {exe_path}")
-
-            self.after(0, lambda: (self.progress.configure(value=94), self.status_var.set("Creating shortcuts & registering app...")))
-            uninstall_cmd = _write_uninstaller(install_dir)
-            _register_uninstall_entry(install_dir, exe_path, uninstall_cmd, max(1, total_bytes // 1024))
-
-            if self.desktop_var.get():
-                desktop = Path(os.environ.get("USERPROFILE") or Path.home()) / "Desktop"
-                _create_shortcut(desktop / f"{APP_NAME}.lnk", exe_path, install_dir, exe_path)
-
-            if self.startmenu_var.get():
-                start_menu = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Microsoft" / "Windows" / "Start Menu" / "Programs" / APP_NAME
-                _create_shortcut(start_menu / f"{APP_NAME}.lnk", exe_path, install_dir, exe_path)
-                _create_shortcut(start_menu / f"Uninstall {APP_NAME}.lnk", uninstall_cmd, install_dir, exe_path)
-
+            exe_path = _perform_install(
+                install_dir,
+                create_desktop=self.desktop_var.get(),
+                create_startmenu=self.startmenu_var.get(),
+                progress_cb=_ui_progress,
+            )
             self.after(0, lambda: self._finish_success(exe_path))
         except Exception as exc:
             self.after(0, lambda err=str(exc): self._finish_error(err))
@@ -267,9 +288,32 @@ class SetupApp(tk.Tk):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="OmniConvert Windows Setup Wizard")
     parser.add_argument("--self-check", action="store_true", help="Verify embedded payload archive and exit.")
+    parser.add_argument("--silent", action="store_true", help="Perform unattended upgrade without GUI.")
+    parser.add_argument("--install-dir", default="", help="Target install directory for silent mode.")
+    parser.add_argument("--wait-pid", type=int, default=0, help="Optional PID to wait on before silent install.")
+    parser.add_argument("--launch", action="store_true", help="Launch OmniConvert after silent install.")
     args = parser.parse_args(argv)
     if args.self_check:
         return self_check()
+    if args.silent:
+        if args.wait_pid > 0:
+            deadline = time.time() + 12.0
+            while time.time() < deadline:
+                res = subprocess.run(
+                    ["tasklist", "/FI", f"PID eq {args.wait_pid}"],
+                    capture_output=True,
+                    text=True,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                if str(args.wait_pid) not in (res.stdout or ""):
+                    break
+                time.sleep(0.25)
+        default_dir = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Programs" / APP_NAME
+        target_dir = Path(args.install_dir).resolve() if args.install_dir else default_dir
+        exe_path = _perform_install(target_dir, create_desktop=False, create_startmenu=True)
+        if args.launch:
+            subprocess.Popen([str(exe_path)], cwd=str(exe_path.parent))
+        return 0
     app = SetupApp()
     app.mainloop()
     return 0

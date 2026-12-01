@@ -26,11 +26,14 @@
     activeJobId: null,
     pollTimer: null,
     guideCategory: "All",
+    updateInfo: null,
+    dismissedBuildId: null,
   };
 
   const els = {
     brandBtn: document.getElementById("brandBtn"),
     searchInput: document.getElementById("searchInput"),
+    navUpdateBtn: document.getElementById("navUpdateBtn"),
     navGuideBtn: document.getElementById("navGuideBtn"),
     navHistoryBtn: document.getElementById("navHistoryBtn"),
     themeToggle: document.getElementById("themeToggle"),
@@ -105,6 +108,14 @@
     modalFormatSummary: document.getElementById("modalFormatSummary"),
     modalFormatBest: document.getElementById("modalFormatBest"),
     modalFormatTradeoffs: document.getElementById("modalFormatTradeoffs"),
+
+    updateToast: document.getElementById("updateToast"),
+    updateVersionBadge: document.getElementById("updateVersionBadge"),
+    updateNotes: document.getElementById("updateNotes"),
+    updateError: document.getElementById("updateError"),
+    updateCloseBtn: document.getElementById("updateCloseBtn"),
+    updateLaterBtn: document.getElementById("updateLaterBtn"),
+    updateRestartBtn: document.getElementById("updateRestartBtn"),
   };
 
   function getApi() {
@@ -930,6 +941,71 @@
   els.modalCloseBtn.addEventListener("click", closeFormatModal);
   els.formatModalBackdrop.addEventListener("click", closeFormatModal);
 
+  function showUpdateToast(info) {
+    if (!info || !info.available) return;
+    els.updateVersionBadge.textContent = `v${info.version}`;
+    els.updateNotes.textContent = info.notes || "A new version of OmniConvert is ready.";
+    els.updateError.classList.add("hidden");
+    els.updateRestartBtn.disabled = false;
+    els.updateRestartBtn.textContent = "Restart to Update";
+    els.updateToast.classList.remove("hidden");
+  }
+
+  function dismissUpdateToast() {
+    if (state.updateInfo && state.updateInfo.build_id) {
+      state.dismissedBuildId = state.updateInfo.build_id;
+    }
+    els.updateToast.classList.add("hidden");
+  }
+
+  async function pollForUpdates() {
+    const api = getApi();
+    if (!api || !api.check_update) return;
+    try {
+      const info = await api.check_update(false);
+      if (info && info.available) {
+        state.updateInfo = info;
+        els.navUpdateBtn.classList.remove("hidden");
+        if (info.build_id !== state.dismissedBuildId) {
+          showUpdateToast(info);
+        }
+      } else {
+        state.updateInfo = null;
+        els.navUpdateBtn.classList.add("hidden");
+        els.updateToast.classList.add("hidden");
+      }
+    } catch {
+      /* ignore transient check failures */
+    }
+  }
+
+  els.navUpdateBtn.addEventListener("click", () => {
+    if (state.updateInfo) showUpdateToast(state.updateInfo);
+  });
+  els.updateCloseBtn.addEventListener("click", dismissUpdateToast);
+  els.updateLaterBtn.addEventListener("click", dismissUpdateToast);
+  els.updateRestartBtn.addEventListener("click", async () => {
+    const api = getApi();
+    if (!api || !api.apply_update) return;
+    els.updateError.classList.add("hidden");
+    els.updateRestartBtn.disabled = true;
+    els.updateRestartBtn.textContent = "Restarting…";
+    try {
+      const res = await api.apply_update();
+      if (!res || !res.ok) {
+        els.updateRestartBtn.disabled = false;
+        els.updateRestartBtn.textContent = "Restart to Update";
+        els.updateError.textContent = (res && res.error) || "Could not apply update.";
+        els.updateError.classList.remove("hidden");
+      }
+    } catch (err) {
+      els.updateRestartBtn.disabled = false;
+      els.updateRestartBtn.textContent = "Restart to Update";
+      els.updateError.textContent = String(err);
+      els.updateError.classList.remove("hidden");
+    }
+  });
+
   async function init() {
     const api = getApi();
     if (!api) return;
@@ -940,6 +1016,9 @@
     applyTheme(boot.theme || "dark");
     renderCategoryTabs();
     renderCatalog();
+
+    setTimeout(pollForUpdates, 1500);
+    setInterval(pollForUpdates, 15000);
   }
 
   window.addEventListener("pywebviewready", init);

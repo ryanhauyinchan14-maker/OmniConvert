@@ -20,6 +20,10 @@
         </div>
 
         <nav class="top-actions" aria-label="Secondary views">
+          <button id="navUpdateBtn" class="top-link update-nav-btn hidden" type="button" title="View available update">
+            <span class="update-dot" aria-hidden="true"></span>
+            <span>Update</span>
+          </button>
           <button id="navGuideBtn" class="top-link" type="button">Formats</button>
           <button id="navHistoryBtn" class="top-link" type="button">History</button>
           <button id="themeToggle" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle light or dark theme">☀</button>
@@ -190,6 +194,24 @@
       <p id="modalFormatSummary" class="modal-summary"></p>
       <p><strong>Best for:</strong> <span id="modalFormatBest"></span></p>
       <p><strong>Tradeoffs:</strong> <span id="modalFormatTradeoffs"></span></p>
+    </div>
+  </div>
+
+  <!-- Antigravity-style Update Ready Toast -->
+  <div id="updateToast" class="update-toast hidden" role="status" aria-live="polite">
+    <div class="update-toast-head">
+      <div class="update-toast-title">
+        <span class="update-dot" aria-hidden="true"></span>
+        <span>Update ready</span>
+        <span id="updateVersionBadge" class="pill"></span>
+      </div>
+      <button id="updateCloseBtn" class="ghost-btn btn-sm" type="button" aria-label="Dismiss update notification">✕</button>
+    </div>
+    <p id="updateNotes" class="update-toast-notes"></p>
+    <div id="updateError" class="error-banner hidden"></div>
+    <div class="update-toast-actions">
+      <button id="updateLaterBtn" class="btn btn-secondary btn-sm" type="button">Later</button>
+      <button id="updateRestartBtn" class="btn btn-primary btn-sm" type="button">Restart to Update</button>
     </div>
   </div>
 

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniConvert — Universal File Converter</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">⇄</div>
+        <div class="brand-meta">
+          <div class="brand-name">OmniConvert</div>
+          <div class="brand-sub">100% Local · No Size Limit</div>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <input id="searchInput" type="search" placeholder="Search tools or formats (e.g. heic, pdf, shrink)..." autocomplete="off" />
+      </div>
+
+      <nav id="sidebarNav" class="nav-list" aria-label="Categories"></nav>
+
+      <div class="sidebar-footer">
+        <button id="themeToggle" class="ghost-btn" type="button">☀ Light Mode</button>
+        <div class="version-pill" id="versionPill">v1.0.0</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <!-- Catalog / Category Grid View -->
+      <section id="catalogView" class="view">
+        <header class="view-header">
+          <div>
+            <h1 id="catalogTitle">All Converter Tools</h1>
+            <p id="catalogTagline" class="subtitle">Every conversion runs privately on your computer — zero ads, zero uploads, zero file size caps.</p>
+          </div>
+          <div class="header-badges">
+            <span class="pill pill-accent" id="toolCountBadge">38 tools</span>
+            <span class="pill">Offline Ready</span>
+          </div>
+        </header>
+        <div id="toolGrid" class="tool-grid"></div>
+      </section>
+
+      <!-- Active Tool Workspace -->
+      <section id="toolView" class="view hidden">
+        <div class="tool-topbar">
+          <button id="backBtn" class="ghost-btn" type="button">← Back to Tools</button>
+          <span id="toolCategoryBadge" class="pill"></span>
+        </div>
+
+        <header class="tool-header">
+          <h1 id="toolTitle"></h1>
+          <p id="toolShortDesc" class="subtitle"></p>
+        </header>
+
+        <details class="info-card" open>
+          <summary>What does this do &amp; when should I use it?</summary>
+          <div class="info-body">
+            <p id="toolLongDesc"></p>
+            <p class="when-line"><strong>Great for:</strong> <span id="toolWhenToUse"></span></p>
+            <div id="toolAcceptsRow" class="accepts-row"></div>
+          </div>
+        </details>
+
+        <div class="workspace-grid">
+          <div class="workspace-left">
+            <!-- File Drop Zone -->
+            <div id="dropZoneBlock" class="card">
+              <div id="dropZone" class="drop-zone">
+                <div class="drop-icon">📂</div>
+                <div class="drop-title">Drag &amp; drop files here</div>
+                <div class="drop-sub" id="dropSubText">Or choose files straight from your computer — no size limit.</div>
+                <div class="drop-actions">
+                  <button id="browseFilesBtn" class="btn btn-primary" type="button">Add Files</button>
+                  <button id="browseFolderBtn" class="btn btn-secondary hidden" type="button">Add Folder</button>
+                  <button id="clearFilesBtn" class="btn btn-ghost hidden" type="button">Clear List</button>
+                </div>
+              </div>
+              <div id="fileQueue" class="file-queue"></div>
+            </div>
+
+            <!-- Text Input Block (for QR / Base64) -->
+            <div id="textInputBlock" class="card hidden">
+              <label class="field-label" for="textInputBox">Text / Link / Data Input</label>
+              <textarea id="textInputBox" rows="5" placeholder=""></textarea>
+            </div>
+
+            <!-- Output Folder & Run -->
+            <div class="card output-card">
+              <div class="output-row">
+                <div>
+                  <div class="field-label">Save Output To</div>
+                  <div id="outputDirLabel" class="output-dir-text">Same folder as source file (auto-renamed safely)</div>
+                </div>
+                <div class="output-btns">
+                  <button id="chooseOutDirBtn" class="btn btn-secondary" type="button">Choose Folder…</button>
+                  <button id="resetOutDirBtn" class="btn btn-ghost hidden" type="button">Reset</button>
+                </div>
+              </div>
+              <div class="run-row">
+                <button id="runBtn" class="btn btn-accent btn-lg" type="button">Convert Now</button>
+                <button id="cancelBtn" class="btn btn-danger hidden" type="button">Cancel</button>
+              </div>
+              <div id="progressWrap" class="progress-wrap hidden">
+                <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+                <div id="progressText" class="progress-text">Starting...</div>
+              </div>
+            </div>
+
+            <!-- Results -->
+            <div id="resultsCard" class="card results-card hidden">
+              <div class="results-header">
+                <h3>Results</h3>
+                <div id="resultsStats" class="results-stats"></div>
+              </div>
+              <div id="resultsError" class="error-banner hidden"></div>
+              <div id="resultsSummaryWrap" class="summary-wrap hidden">
+                <div class="summary-bar">
+                  <span>Text / Checksum Output</span>
+                  <button id="copySummaryBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+                </div>
+                <pre id="resultsSummary" class="summary-pre"></pre>
+              </div>
+              <div id="resultsList" class="results-list"></div>
+            </div>
+          </div>
+
+          <div class="workspace-right">
+            <div class="card options-card">
+              <h3>Options</h3>
+              <div id="optionsContainer" class="options-list"></div>
+            </div>
+
+            <div id="formatExplainCard" class="card format-explain hidden">
+              <div class="format-explain-badge">Format Guide</div>
+              <h4 id="formatExplainTitle"></h4>
+              <p id="formatExplainSummary"></p>
+              <p class="fe-detail"><strong>Best for:</strong> <span id="formatExplainBest"></span></p>
+              <p class="fe-detail"><strong>Keep in mind:</strong> <span id="formatExplainTradeoffs"></span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Format Guide ("What is this?") View -->
+      <section id="guideView" class="view hidden">
+        <header class="view-header">
+          <div>
+            <h1>Format Guide — "What is this?"</h1>
+            <p class="subtitle">Plain-English cheat sheet for every document, image, video, audio, data, archive, and font format.</p>
+          </div>
+        </header>
+        <div id="guideFilterBar" class="filter-pills"></div>
+        <div id="guideGrid" class="guide-grid"></div>
+      </section>
+
+      <!-- History View -->
+      <section id="historyView" class="view hidden">
+        <header class="view-header">
+          <div>
+            <h1>Recent Conversions</h1>
+            <p class="subtitle">Stored locally on your PC only. Nothing ever leaves your machine.</p>
+          </div>
+          <button id="clearHistoryBtn" class="btn btn-secondary" type="button">Clear History</button>
+        </header>
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Format Quick-Inspect Modal -->
+  <div id="formatModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="formatModalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalFormatTitle"></h3>
+        <button id="modalCloseBtn" class="ghost-btn" type="button">✕</button>
+      </div>
+      <div id="modalFormatCat" class="pill"></div>
+      <p id="modalFormatSummary" class="modal-summary"></p>
+      <p><strong>Best for:</strong> <span id="modalFormatBest"></span></p>
+      <p><strong>Tradeoffs:</strong> <span id="modalFormatTradeoffs"></span></p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+name: Build & Publish Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run automated tests & self-check
+        env:
+          PYTHONPATH: src
+        run: |
+          pytest -v
+          python -m omniconvert.main --self-check
+
+      - name: Build OmniConvert desktop app
+        run: python build/build_app.py
+
+      - name: Verify frozen OmniConvert.exe
+        run: .\dist\OmniConvert\OmniConvert.exe --self-check
+
+      - name: Determine release version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref }}" -match "^refs/tags/v(.+)$") {
+            $v = $Matches[1]
+          } else {
+            $v = "1.0.0"
+          }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer\omniconvert.iss
+
+      - name: Create Portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path ".\dist\OmniConvert\*" -DestinationPath ".\dist\OmniConvert-Portable-v${{ steps.ver.outputs.version }}-win64.zip" -CompressionLevel Optimal
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/OmniConvert-Setup-v${{ steps.ver.outputs.version }}.exe
+            dist/OmniConvert-Portable-v${{ steps.ver.outputs.version }}-win64.zip

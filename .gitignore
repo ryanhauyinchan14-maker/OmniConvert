@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.spec
+.pytest_cache/
+dist/
+build/*.zip
+build/pyinstaller_*/
+build/_app_entry.py

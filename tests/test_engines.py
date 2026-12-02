@@ -443,3 +443,17 @@ def test_updater_and_job_running_guard(tmp_path: Path):
     started.wait(timeout=2)
     assert jm.has_running_jobs() is True
     gate.set()
+
+
+def test_setup_wizard_class_methods():
+    import importlib.util
+
+    wizard_path = ROOT / "installer" / "setup_wizard.py"
+    spec = importlib.util.spec_from_file_location("setup_wizard", wizard_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    for attr in ("_browse_dir", "_start_install", "_run_install", "_finish_success", "_finish_error"):
+        assert callable(getattr(mod.SetupApp, attr, None)), f"Missing SetupApp.{attr}"
+    assert callable(getattr(mod, "_perform_install", None))
